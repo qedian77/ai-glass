@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>카메라 AI 글라스</title>
+<style>
+:root{--acc:#ff4f00;--ok:#2fd27a;--err:#ff5a4f;--glass:rgba(14,15,17,.74);--line:rgba(255,255,255,.16)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.45 system-ui,-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;overflow:hidden}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#ov{position:absolute;inset:0;pointer-events:none}
+.ob{position:absolute;border:2px solid var(--acc);border-radius:10px;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.ot{position:absolute;left:-2px;bottom:100%;margin-bottom:4px;background:var(--acc);color:#fff;border-radius:8px;padding:3px 8px;font-size:14px;line-height:1.3;max-width:70vw;white-space:normal}
+.ot b{font-weight:700}.ot span{display:block;font-size:12.5px;opacity:.95}
+.tr{position:absolute;background:rgba(255,255,255,.94);color:#111;border-radius:6px;padding:2px 6px;font-weight:600;line-height:1.2;display:flex;align-items:center;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.fade{animation:fade 7s ease-in forwards}
+@keyframes fade{0%,40%{opacity:1}100%{opacity:.35}}
+</style>
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="ov"></div>
+</div>
+
+<style>
+#top{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px}
+.pill{background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#888;margin-right:7px;vertical-align:1px}
+#st.busy::before{background:#ffc400}#st.ok::before{background:var(--ok)}#st.err::before{background:var(--err)}
+.ib{min-width:44px;min-height:44px;border-radius:999px;background:var(--glass);border:1px solid var(--line);padding:0 14px;font-size:15px}
+</style>
+<div id="top">
+  <div id="st" class="pill">대기 중</div>
+  <button id="bSet" class="ib" type="button">설정</button>
+</div>
+
+<style>
+#nhud{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 66px);transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:10px 16px 10px 10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);width:min(calc(100vw - 24px),440px);z-index:2}
+#arw{width:64px;height:64px;flex:none;transition:transform .15s linear}
+#nTxt{font-size:20px;font-weight:700;line-height:1.2}
+#nSub{font-size:14px;opacity:.85}
+</style>
+<div id="nhud" hidden>
+  <svg id="arw" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="rgba(255,79,0,.18)" stroke="#ff4f00" stroke-width="2"/><path d="M32 8 L50 44 L32 35 L14 44 Z" fill="#ff4f00"/></svg>
+  <div><div id="nTxt">위치 확인 중</div><div id="nSub"></div></div>
+</div>
+
+<style>
+#cap{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+#cap div{background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:8px 14px;font-size:17px;max-width:640px;text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#cap #sign{border-color:var(--acc);font-weight:700}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px 10px calc(env(safe-area-inset-bottom) + 14px)}
+.ch{min-height:46px;border-radius:999px;padding:0 16px;background:var(--glass);border:1px solid var(--line);font-size:15px;font-weight:600;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.ch[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.ch:focus-visible,.ib:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+<div id="cap"><div id="sign" hidden></div><div id="sum" hidden></div></div>
+<div id="bar">
+  <button class="ch" id="mTr" type="button" aria-pressed="true">번역</button>
+  <button class="ch" id="mObj" type="button" aria-pressed="true">사물</button>
+  <button class="ch" id="mNav" type="button" aria-pressed="false">길안내</button>
+  <button class="ch" id="mFrz" type="button" aria-pressed="false">고정</button>
+  <button class="ch" id="mVoc" type="button" aria-pressed="false">음성</button>
+</div>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.card{background:#16171a;border:1px solid var(--line);border-radius:20px 20px 0 0;width:100%;max-width:560px;max-height:88vh;overflow:auto;padding:20px 18px calc(env(safe-area-inset-bottom) + 20px)}
+.card h2{margin:0 0 6px;font-size:22px}
+.card p{margin:6px 0 14px;color:#c9cbd0;font-size:14.5px}
+.card label{display:block;font-size:14px;color:#c9cbd0;margin:12px 0 6px}
+.card input,.card select{width:100%;min-height:46px;border-radius:12px;border:1px solid #3a3c42;background:#0e0f11;padding:0 12px;font-size:16px}
+.row{display:flex;gap:8px;margin-top:16px}
+.btn{flex:1;min-height:48px;border-radius:12px;border:1px solid #3a3c42;background:#24262b;font-weight:600}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.res{list-style:none;margin:10px 0 0;padding:0}
+.res li button{width:100%;text-align:left;background:#0e0f11;border:1px solid #2b2d32;border-radius:12px;padding:10px 12px;margin-top:6px;min-height:48px}
+.res small{display:block;color:#9da0a7;font-size:12.5px}
+.note{font-size:13px;color:#9da0a7}
+.card a{color:#ff8a52}
+#err{color:#ffb4ae;font-size:13px;word-break:break-all}
+</style>
+
+<div id="intro" class="sheet">
+  <div class="card">
+    <h2>카메라 AI 글라스</h2>
+    <p>카메라를 비추면 외국어는 한국어 번역으로 덮어 보여 주고, 주요 사물에는 이름과 설명을 붙입니다. 길안내를 켜면 방향 화살표가 나타납니다.</p>
+    <p class="note">카메라·위치·나침반 권한이 필요합니다. 반드시 https 주소에서 열어 주세요. 분석에는 본인의 Gemini API 키가 쓰입니다.</p>
+    <div id="introErr" class="note" style="color:#ffb4ae"></div>
+    <div class="row"><button id="bStart" class="btn pri" type="button">시작</button></div>
+  </div>
+</div>
+
+<div id="setS" class="sheet" hidden>
+  <div class="card">
+    <h2>설정</h2>
+    <label for="iKey">Gemini API 키</label>
+    <input id="iKey" type="password" autocomplete="off" placeholder="AIza…">
+    <p class="note">키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>에서 무료로 발급됩니다. 이 기기의 브라우저에만 저장됩니다.</p>
+    <label for="iModel">모델</label>
+    <input id="iModel" type="text" autocomplete="off" spellcheck="false">
+    <p class="note">기본값 gemini-flash-latest는 최신 Flash 모델을 자동으로 가리킵니다.</p>
+    <label for="iInt">자동 분석 간격</label>
+    <select id="iInt"><option value="3">3초 (빠름, 요청 많음)</option><option value="5">5초</option><option value="8">8초</option><option value="12">12초 (무료 한도 절약)</option></select>
+    <div id="err"></div>
+    <div class="row"><button id="bSetX" class="btn" type="button">닫기</button><button id="bSetOk" class="btn pri" type="button">저장</button></div>
+  </div>
+</div>
+
+<div id="navS" class="sheet" hidden>
+  <div class="card">
+    <h2>길안내</h2>
+    <p>목적지를 검색하거나 좌표(위도, 경도)를 붙여 넣으세요. 도보 경로를 찾지 못하면 직선 방향으로 안내합니다.</p>
+    <label for="iDest">목적지</label>
+    <form id="fDest"><input id="iDest" type="search" placeholder="예: 서울역, 37.5547, 126.9707" enterkeyhint="search"></form>
+    <ul id="res" class="res"></ul>
+    <p class="note">장소 검색: OpenStreetMap · 경로: OSRM(FOSSGIS). 작은 상호는 검색되지 않을 수 있습니다.</p>
+    <div class="row"><button id="bNavX" class="btn" type="button">닫기</button><button id="bNavEnd" class="btn" type="button" hidden>안내 종료</button></div>
+  </div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={
+  get(k,d){try{const v=localStorage.getItem('aig_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('aig_'+k,JSON.stringify(v))}catch(e){}}
+};
+
+const cfg={key:store.get('key',''),model:store.get('model','gemini-flash-latest'),interval:store.get('interval',5)};
+const modes={tr:store.get('mTr',true),obj:store.get('mObj',true),voice:store.get('voice',false)};
+const nav={dest:null,route:null,steps:[],pos:null,acc:null,heading:null,lastRoute:0,watch:null,spoken:-1,mode:'line'};
+const video=$('#cam'),ov=$('#ov');
+let started=false,busy=false,timer=null,noThink=false,frozen=false,frozenDone=false,backoff=0,last=null,wl=null,lastSaid='';
+
+/* ---------- 상태 표시 ---------- */
+function setStatus(t,c){const e=$('#st');e.textContent=t;e.className='pill '+(c||'')}
+
+/* ---------- 카메라 ---------- */
+async function startCam(){
+  const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+  video.srcObject=s;await video.play();
+}
+async function keepAwake(){try{if('wakeLock' in navigator)wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&started){keepAwake();schedule(300)}});
+
+/* 화면에 실제로 보이는 영역만 잘라서 보냄 → 좌표가 화면과 1:1 대응 */
+function grab(){
+  const vw=video.videoWidth,vh=video.videoHeight;if(!vw)return null;
+  const r=vrect(),s=r.w/vw,W=ov.clientWidth,H=ov.clientHeight;
+  const sx=Math.max(0,-r.x/s),sy=Math.max(0,-r.y/s),sw=Math.min(vw,W/s),sh=Math.min(vh,H/s);
+  const sc=Math.min(1,768/Math.max(sw,sh));
+  const c=document.createElement('canvas');c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);
+  c.getContext('2d').drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.72).split(',')[1];
+}
+
+/* ---------- Gemini ---------- */
+function buildPrompt(){
+  const p=['너는 사용자가 휴대폰 카메라로 보는 장면을 실시간으로 도와주는 AI 글라스 비서다. 모든 설명은 한국어로 짧게 쓴다. 좌표 box_2d는 [ymin, xmin, ymax, xmax] 형식으로 0~1000 정규화 정수다.'];
+  p.push(modes.tr
+    ?'texts: 이미지 속 한국어가 아닌 글자(간판, 메뉴, 표지판, 라벨, 안내문)를 의미 단위 블록으로 찾아라. 각 블록마다 box_2d, src=원문, ko=자연스러운 한국어 번역. 한국어만 보이면 빈 배열. 최대 12개.'
+    :'texts: 항상 빈 배열.');
+  p.push(modes.obj
+    ?'objects: 눈에 띄는 주요 사물 최대 5개. box_2d, name=한국어 이름(10자 이내), desc=쓸모 있는 한 줄 설명(25자 이내: 종류·브랜드·용도·주의점). 사람은 name을 "사람"으로만 쓰고 신원·나이·성별을 추정하지 마라.'
+    :'objects: 항상 빈 배열.');
+  p.push('summary: 장면을 한 문장(40자 이내)으로 요약. 위험 요소(차량 접근, 계단, 뜨거운 것, 유통기한 경과 등)가 보이면 그것부터 말하라.');
+  p.push(nav.dest
+    ?`sign: 사용자의 목적지는 "${nav.dest.name.replace(/"/g,'')}"이다. 이미지 속 표지판·출구 번호·안내판 중 목적지 방향과 관련된 것이 있으면 한 문장으로 안내(예: "3번 출구 표지판은 오른쪽"). 없으면 빈 문자열.`
+    :'sign: 항상 빈 문자열.');
+  return p.join('\n');
+}
+const B={type:'ARRAY',items:{type:'INTEGER'}};
+const schema={type:'OBJECT',properties:{
+  texts:{type:'ARRAY',items:{type:'OBJECT',properties:{box_2d:B,src:{type:'STRING'},ko:{type:'STRING'}},required:['box_2d','ko']}},
+  objects:{type:'ARRAY',items:{type:'OBJECT',properties:{box_2d:B,name:{type:'STRING'},desc:{type:'STRING'}},required:['box_2d','name']}},
+  summary:{type:'STRING'},sign:{type:'STRING'}},required:['texts','objects','summary','sign']};
+
+async function ask(b64){
+  const body={contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data:b64}},{text:buildPrompt()}]}],
+    generationConfig:{responseMimeType:'application/json',responseSchema:schema,temperature:.2}};
+  if(!noThink)body.generationConfig.thinkingConfig={thinkingBudget:0};
+  const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(body)});
+  if(!r.ok){
+    const t=await r.text();
+    if(r.status===400&&!noThink&&/thinking/i.test(t)){noThink=true;return ask(b64)}
+    const e=new Error(t.slice(0,300));e.status=r.status;throw e;
+  }
+  const j=await r.json();
+  const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+  if(!txt)throw new Error('빈 응답');
+  return JSON.parse(txt);
+}
+
+function wanted(){return modes.tr||modes.obj||!!nav.dest}
+function schedule(ms){clearTimeout(timer);timer=setTimeout(tick,ms??(backoff||cfg.interval)*1000)}
+
+async function tick(){
+  clearTimeout(timer);
+  if(busy)return;
+  if(!started||document.hidden)return;
+  if(!cfg.key){setStatus('API 키를 설정하세요','err');return}
+  if(!wanted()){setStatus('모드 꺼짐');return}
+  if(frozen&&frozenDone)return;
+  const b=grab();if(!b){schedule(800);return}
+  busy=true;setStatus('분석 중…','busy');
+  const t0=performance.now();
+  try{
+    const res=await ask(b);
+    last=res;render();caption(res);
+    backoff=0;$('#err').textContent='';
+    setStatus('분석 '+((performance.now()-t0)/1000).toFixed(1)+'초','ok');
+    if(frozen)frozenDone=true;
+  }catch(e){
+    if(e.status===429){backoff=Math.min(60,(backoff||cfg.interval)*2);setStatus('요청 한도 초과 · '+backoff+'초 후 재시도','err')}
+    else if(e.status===400||e.status===401||e.status===403||e.status===404){setStatus('API 키 또는 모델명을 확인하세요','err');$('#err').textContent=e.message;busy=false;return}
+    else setStatus('오류: '+String(e.message).slice(0,50),'err');
+  }
+  busy=false;
+  if(!(frozen&&frozenDone))schedule();
+}
+
+/* ---------- 오버레이 ---------- */
+function vrect(){
+  const vw=video.videoWidth||16,vh=video.videoHeight||9,W=ov.clientWidth,H=ov.clientHeight;
+  const s=Math.max(W/vw,H/vh);return{x:(W-vw*s)/2,y:(H-vh*s)/2,w:vw*s,h:vh*s};
+}
+function place(b,r){
+  if(!Array.isArray(b)||b.length<4)return null;
+  const [y0,x0,y1,x1]=b.map(v=>Math.max(0,Math.min(1000,+v||0))/1000);
+  if(x1<=x0||y1<=y0)return null;
+  return{l:r.x+x0*r.w,t:r.y+y0*r.h,w:(x1-x0)*r.w,h:(y1-y0)*r.h};
+}
+function render(){
+  if(!last){ov.innerHTML='';return}
+  const r={x:0,y:0,w:ov.clientWidth,h:ov.clientHeight},fc=frozen?'':' fade';
+  const objs=(modes.obj?last.objects||[]:[]).map(o=>{
+    const p=place(o.box_2d,r);if(!p)return'';
+    const tg=p.t<56?'top:2px;bottom:auto;left:2px;margin:0':'';
+    return `<div class="ob${fc}" style="left:${p.l}px;top:${p.t}px;width:${p.w}px;height:${p.h}px"><div class="ot" style="${tg}"><b>${esc(o.name)}</b>${o.desc?`<span>${esc(o.desc)}</span>`:''}</div></div>`;
+  }).join('');
+  const trs=(modes.tr?last.texts||[]:[]).map(t=>{
+    const p=place(t.box_2d,r);if(!p||!t.ko)return'';
+    const fs=Math.max(12,Math.min(26,p.h*.55));
+    const mw=Math.max(p.w,180),l=Math.max(4,Math.min(p.l,r.w-Math.min(mw,r.w-8)-4));
+    return `<div class="tr${fc}" style="left:${l}px;top:${p.t}px;min-width:${Math.min(p.w,r.w-8)}px;min-height:${p.h}px;max-width:${Math.min(mw,r.w-8)}px;font-size:${fs}px">${esc(t.ko)}</div>`;
+  }).join('');
+  ov.innerHTML=objs+trs;
+}
+addEventListener('resize',render);
+
+function caption(res){
+  const sg=$('#sign'),sm=$('#sum');
+  const s=(nav.dest&&res.sign)?res.sign.trim():'';
+  sg.textContent=s;sg.hidden=!s;
+  sm.textContent=res.summary||'';sm.hidden=!res.summary;
+  say(s||res.summary||'');
+}
+
+/* ---------- 음성 ---------- */
+function say(t,force){
+  if(!modes.voice||!t||!('speechSynthesis' in window))return;
+  if(!force&&t===lastSaid)return;
+  lastSaid=t;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=1.1;speechSynthesis.speak(u)}catch(e){}
+}
+
+/* ---------- 길안내 ---------- */
+const R=6371000,rad=d=>d*Math.PI/180;
+function dist(a,b){const dLa=rad(b.lat-a.lat),dLo=rad(b.lon-a.lon);const h=Math.sin(dLa/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function bearing(a,b){const y=Math.sin(rad(b.lon-a.lon))*Math.cos(rad(b.lat));const x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lon-a.lon));return(Math.atan2(y,x)*180/Math.PI+360)%360}
+const fmt=m=>m>=1000?(m/1000).toFixed(1)+'km':Math.round(m)+'m';
+
+function startGeo(){
+  if(nav.watch!==null||!('geolocation' in navigator))return;
+  nav.watch=navigator.geolocation.watchPosition(p=>{
+    nav.pos={lat:p.coords.latitude,lon:p.coords.longitude};nav.acc=p.coords.accuracy;
+    if(nav.dest&&!nav.route&&Date.now()-nav.lastRoute>15000)getRoute();
+    updNav();
+  },e=>{$('#nTxt').textContent='위치 권한이 필요합니다';$('#nSub').textContent=e.message},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+}
+function stopGeo(){if(nav.watch!==null){navigator.geolocation.clearWatch(nav.watch);nav.watch=null}}
+
+function onOri(e){
+  if(e.alpha==null||e.beta==null||e.gamma==null)return;
+  const d=Math.PI/180,a=e.alpha*d,b=e.beta*d,g=e.gamma*d;
+  const cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
+  /* 후면 카메라가 향하는 방향 = 기기 -Z축 */
+  const east=-(cG*sA*sB+cA*sG),north=-(sA*sG-cA*cG*sB);
+  if(Math.hypot(east,north)<.25)return;
+  const h=(Math.atan2(east,north)*180/Math.PI+360)%360;
+  if(nav.heading==null){nav.heading=h;updNav()}
+  else{const df=((h-nav.heading+540)%360)-180;nav.heading=(nav.heading+df*.25+360)%360}
+  arrow();
+}
+if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',onOri);
+else addEventListener('deviceorientation',e=>{if(e.absolute)onOri(e)});
+
+let tgt=null;
+function arrow(){
+  if(!tgt||!nav.pos)return;
+  const br=bearing(nav.pos,tgt);
+  const rot=nav.heading==null?br:br-nav.heading;
+  $('#arw').style.transform=`rotate(${rot}deg)`;
+}
+
+function nearestIdx(){
+  let bi=0,bd=Infinity;
+  nav.route.forEach((p,i)=>{const d=dist(nav.pos,p);if(d<bd){bd=d;bi=i}});
+  return[bi,bd];
+}
+
+const TURN={left:'좌회전',right:'우회전','slight left':'왼쪽 방향','slight right':'오른쪽 방향','sharp left':'크게 좌회전','sharp right':'크게 우회전',straight:'직진',uturn:'유턴'};
+function stepText(s){
+  if(s.type==='arrive')return'목적지 도착';
+  if(s.type==='roundabout'||s.type==='rotary')return'회전교차로 진입';
+  return(TURN[s.mod]||'계속 이동')+(s.name?' · '+s.name:'');
+}
+
+const SAY={left:'좌회전하세요',right:'우회전하세요','slight left':'왼쪽으로 가세요','slight right':'오른쪽으로 가세요','sharp left':'크게 좌회전하세요','sharp right':'크게 우회전하세요',straight:'직진하세요',uturn:'유턴하세요'};
+function stepSay(s){
+  if(s.type==='arrive')return'곧 목적지입니다';
+  if(s.type==='roundabout'||s.type==='rotary')return'회전교차로로 들어가세요';
+  return SAY[s.mod]||'계속 가세요';
+}
+
+function updNav(){
+  if(!nav.dest)return;
+  const t=$('#nTxt'),sub=$('#nSub');
+  if(!nav.pos){t.textContent='위치 확인 중';sub.textContent='';return}
+  const toDest=dist(nav.pos,nav.dest);
+  if(toDest<20){
+    t.textContent='목적지 도착';sub.textContent=nav.dest.name;tgt=nav.dest;arrow();
+    if(nav.spoken!==-2){nav.spoken=-2;say('목적지에 도착했습니다',true)}
+    return;
+  }
+  const accTxt=nav.acc?` · GPS ±${Math.round(nav.acc)}m`:'';
+  const compTxt=nav.heading==null?' · 나침반 없음(화살표는 북쪽 기준)':'';
+  if(nav.route&&nav.route.length>1){
+    const[i,off]=nearestIdx();
+    if(off>40&&(nav.acc||99)<35&&Date.now()-nav.lastRoute>15000){getRoute();}
+    let j=i;while(j<nav.route.length-1&&dist(nav.pos,nav.route[j])<15)j++;
+    tgt=nav.route[j];
+    let rem=dist(nav.pos,nav.route[i]);for(let k=i;k<nav.route.length-1;k++)rem+=dist(nav.route[k],nav.route[k+1]);
+    const ns=nav.steps.find(s=>s.idx>i&&s.type!=='depart');
+    if(ns){
+      const dn=dist(nav.pos,ns);
+      t.textContent=fmt(dn)+' 후 '+stepText(ns);
+      if(dn<30&&nav.spoken!==ns.idx){nav.spoken=ns.idx;say(stepSay(ns),true)}
+    }else t.textContent='경로를 따라 이동';
+    sub.textContent='남은 거리 '+fmt(rem)+accTxt+compTxt;
+  }else{
+    tgt=nav.dest;
+    t.textContent='직선 방향 '+fmt(toDest);
+    sub.textContent='도보 경로 없음'+accTxt+compTxt;
+  }
+  arrow();
+}
+
+async function getRoute(){
+  if(!nav.pos||!nav.dest)return;
+  nav.lastRoute=Date.now();
+  const u=`https://routing.openstreetmap.de/routed-foot/route/v1/driving/${nav.pos.lon},${nav.pos.lat};${nav.dest.lon},${nav.dest.lat}?overview=full&geometries=geojson&steps=true`;
+  try{
+    const r=await fetch(u);const j=await r.json();
+    if(j.code!=='Ok'||!j.routes?.length)throw new Error(j.code);
+    const rt=j.routes[0];
+    nav.route=rt.geometry.coordinates.map(([lo,la])=>({lat:la,lon:lo}));
+    nav.steps=rt.legs[0].steps.map(s=>({lat:s.maneuver.location[1],lon:s.maneuver.location[0],type:s.maneuver.type,mod:s.maneuver.modifier||'',name:s.name||''}));
+    nav.steps.forEach(s=>{let bi=0,bd=Infinity;nav.route.forEach((p,i)=>{const d=dist(s,p);if(d<bd){bd=d;bi=i}});s.idx=bi});
+    nav.mode='route';
+  }catch(e){nav.route=null;nav.steps=[];nav.mode='line'}
+  updNav();
+}
+
+function setDest(d){
+  nav.dest=d;nav.route=null;nav.steps=[];nav.spoken=-1;nav.lastRoute=0;
+  $('#nhud').hidden=false;$('#bNavEnd').hidden=false;
+  setPressed('#mNav',true);$('#navS').hidden=true;
+  startGeo();if(nav.pos)getRoute();updNav();
+  say(d.name+'까지 안내를 시작합니다',true);
+  if(!busy)tick();
+}
+function endNav(){
+  nav.dest=null;nav.route=null;nav.steps=[];tgt=null;
+  $('#nhud').hidden=true;$('#bNavEnd').hidden=true;$('#sign').hidden=true;
+  setPressed('#mNav',false);stopGeo();
+}
+
+async function search(q){
+  const ul=$('#res');
+  const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(m){setDest({lat:+m[1],lon:+m[2],name:`${m[1]}, ${m[2]}`});return}
+  ul.innerHTML='<li class="note">검색 중…</li>';
+  let u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ko&q='+encodeURIComponent(q);
+  if(nav.pos){const p=nav.pos;u+=`&viewbox=${p.lon-.3},${p.lat+.3},${p.lon+.3},${p.lat-.3}`}
+  try{
+    const r=await fetch(u);const j=await r.json();
+    if(!j.length){ul.innerHTML='<li class="note">결과가 없습니다. 더 큰 지명이나 좌표로 시도해 보세요.</li>';return}
+    ul.innerHTML=j.map((x,i)=>`<li><button type="button" data-i="${i}">${esc(x.name||x.display_name.split(',')[0])}<small>${esc(x.display_name)}${nav.pos?' · '+fmt(dist(nav.pos,{lat:+x.lat,lon:+x.lon})):''}</small></button></li>`).join('');
+    ul.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{const x=j[+b.dataset.i];setDest({lat:+x.lat,lon:+x.lon,name:x.name||x.display_name.split(',')[0]})}));
+  }catch(e){ul.innerHTML='<li class="note">검색 실패: 네트워크를 확인하세요.</li>'}
+}
+
+/* ---------- UI ---------- */
+function setPressed(sel,v){$(sel).setAttribute('aria-pressed',String(!!v))}
+setPressed('#mTr',modes.tr);setPressed('#mObj',modes.obj);setPressed('#mVoc',modes.voice);
+
+$('#mTr').addEventListener('click',()=>{modes.tr=!modes.tr;store.set('mTr',modes.tr);setPressed('#mTr',modes.tr);render();frozenDone=false;if(!busy)tick()});
+$('#mObj').addEventListener('click',()=>{modes.obj=!modes.obj;store.set('mObj',modes.obj);setPressed('#mObj',modes.obj);render();frozenDone=false;if(!busy)tick()});
+$('#mVoc').addEventListener('click',()=>{modes.voice=!modes.voice;store.set('voice',modes.voice);setPressed('#mVoc',modes.voice);if(modes.voice)say('음성 안내를 켰습니다',true);else try{speechSynthesis.cancel()}catch(e){}});
+$('#mNav').addEventListener('click',()=>{startGeo();$('#navS').hidden=false;$('#iDest').focus()});
+$('#mFrz').addEventListener('click',()=>{
+  frozen=!frozen;setPressed('#mFrz',frozen);
+  if(frozen){video.pause();frozenDone=false;render();if(!busy)tick()}
+  else{video.play();render();schedule(300)}
+});
+$('#stage').addEventListener('click',()=>{if(started&&!busy){frozenDone=false;tick()}});
+
+$('#bNavX').addEventListener('click',()=>{$('#navS').hidden=true;if(!nav.dest)stopGeo()});
+$('#bNavEnd').addEventListener('click',()=>{endNav();$('#navS').hidden=true});
+$('#fDest').addEventListener('submit',e=>{e.preventDefault();const q=$('#iDest').value.trim();if(q)search(q)});
+
+function openSet(){$('#iKey').value=cfg.key;$('#iModel').value=cfg.model;$('#iInt').value=String(cfg.interval);$('#setS').hidden=false}
+$('#bSet').addEventListener('click',openSet);
+$('#bSetX').addEventListener('click',()=>{$('#setS').hidden=true});
+$('#bSetOk').addEventListener('click',()=>{
+  cfg.key=$('#iKey').value.trim();cfg.model=$('#iModel').value.trim()||'gemini-flash-latest';cfg.interval=+$('#iInt').value||5;
+  store.set('key',cfg.key);store.set('model',cfg.model);store.set('interval',cfg.interval);
+  noThink=false;backoff=0;$('#setS').hidden=true;$('#err').textContent='';if(!busy)tick();
+});
+
+$('#bStart').addEventListener('click',async()=>{
+  const ie=$('#introErr');ie.textContent='';
+  if(!window.isSecureContext){ie.textContent='https 주소가 아니어서 카메라를 쓸 수 없습니다. 안내에 따라 https로 올려 주세요.';return}
+  try{await startCam()}catch(e){ie.textContent='카메라를 열 수 없습니다: '+e.message+' (브라우저 사이트 설정에서 카메라 권한을 허용하세요)';return}
+  started=true;$('#intro').hidden=true;keepAwake();
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
+  if(!cfg.key)openSet();else tick();
+});
+}
+</script>
+</body>
+</html>
