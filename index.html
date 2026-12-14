@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>카메라 AI 글라스</title>
+<title>Qlasses</title>
 <style>
 :root{--acc:#ff4f00;--ok:#2fd27a;--err:#ff5a4f;--glass:rgba(14,15,17,.74);--line:rgba(255,255,255,.16)}
 *{box-sizing:border-box;min-width:0}
@@ -96,7 +96,7 @@ button{cursor:pointer}
 
 <div id="intro" class="sheet">
   <div class="card">
-    <h2>카메라 AI 글라스</h2>
+    <h2>Qlasses</h2>
     <p>카메라를 비추면 외국어는 한국어 번역으로 덮어 보여 주고, 주요 사물에는 이름과 설명을 붙입니다. 길안내를 켜면 방향 화살표가 나타납니다.</p>
     <p class="note">카메라·위치·나침반 권한이 필요합니다. 반드시 https 주소에서 열어 주세요. 분석에는 본인의 Gemini API 키가 쓰입니다.</p>
     <div id="introErr" class="note" style="color:#ffb4ae"></div>
@@ -106,15 +106,15 @@ button{cursor:pointer}
 
 <div id="setS" class="sheet" hidden>
   <div class="card">
-    <h2>설정 <small style="font-size:12px;opacity:.6">v0.2</small></h2>
+    <h2>설정 <small style="font-size:12px;opacity:.6">v0.3</small></h2>
     <label for="iKey">Gemini API 키</label>
     <input id="iKey" type="password" autocomplete="off" placeholder="AIza… 또는 AQ.…">
     <p class="note">키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>에서 무료로 발급됩니다. 이 기기의 브라우저에만 저장됩니다.</p>
     <label for="iModel">모델</label>
     <input id="iModel" type="text" autocomplete="off" spellcheck="false">
     <p class="note">기본값 gemini-flash-lite-latest(빠름). 서버가 붐비거나 응답이 늦으면 다른 모델로 자동 전환합니다.</p>
-    <label for="iInt">자동 분석 간격</label>
-    <select id="iInt"><option value="3">3초 (빠름, 요청 많음)</option><option value="5">5초</option><option value="8">8초</option><option value="12">12초 (무료 한도 절약)</option></select>
+    <label for="iInt">분석 방식</label>
+    <select id="iInt"><option value="0">탭할 때만 (요청 최소, 무료 한도 절약)</option><option value="3">3초마다 자동 (요청 많음)</option><option value="5">5초마다 자동</option><option value="8">8초마다 자동</option><option value="12">12초마다 자동</option></select>
     <div id="err"></div>
     <button id="bDiag" class="btn" type="button">연결 테스트</button>
     <pre id="diag" hidden></pre>
@@ -146,7 +146,7 @@ const store={
 const DEF_MODEL='gemini-flash-lite-latest';
 /* 붐빔(5xx)·응답 없음 때 번갈아 쓸 모델 */
 const ALT_MODELS=['gemini-flash-lite-latest','gemini-flash-latest'];
-const cfg={key:store.get('key',''),model:store.get('model',DEF_MODEL),interval:store.get('interval',5)};
+const cfg={key:store.get('key',''),model:store.get('model',DEF_MODEL),interval:store.get('interval',0)};
 /* v0.1 기본값(gemini-flash-latest)이 저장돼 있으면 새 기본값으로 변환 — 실기기에서 사진 응답 25초 초과('26.12.14.) */
 if(cfg.model==='gemini-flash-latest'&&!store.get('modelSet',false)){cfg.model=DEF_MODEL;store.set('model',DEF_MODEL)}
 let useModel=cfg.model;
@@ -164,7 +164,7 @@ async function startCam(){
   video.srcObject=s;await video.play();
 }
 async function keepAwake(){try{if('wakeLock' in navigator)wl=await navigator.wakeLock.request('screen')}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&started){keepAwake();schedule(300)}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&started){keepAwake();if(!tapOnly())schedule(300)}});
 
 /* 화면에 실제로 보이는 영역만 잘라서 보냄 → 좌표가 화면과 1:1 대응 */
 function grab(){
@@ -232,7 +232,10 @@ async function ask(b64){
 }
 
 function wanted(){return modes.tr||modes.obj||!!nav.dest}
-function schedule(ms){clearTimeout(timer);timer=setTimeout(tick,ms??(backoff||cfg.interval)*1000)}
+/* 분석 간격 0 = 탭할 때만 분석(자동 반복 없음) */
+const tapOnly=()=>cfg.interval===0;
+const TAP_HINT='화면을 탭하면 분석';
+function schedule(ms){clearTimeout(timer);if(ms==null&&tapOnly())return;timer=setTimeout(tick,ms??(backoff||cfg.interval)*1000)}
 
 async function tick(){
   clearTimeout(timer);
@@ -250,7 +253,7 @@ async function tick(){
     clearInterval(tk);
     last=res;render();caption(res);
     backoff=0;$('#err').textContent='';
-    setStatus('분석 '+((performance.now()-t0)/1000).toFixed(1)+'초','ok');
+    setStatus('분석 '+((performance.now()-t0)/1000).toFixed(1)+'초'+(tapOnly()&&!frozen?' · 탭하면 다시':''),'ok');
     if(frozen)frozenDone=true;
   }catch(e){
     clearInterval(tk);
@@ -306,9 +309,11 @@ function caption(res){
 
 /* ---------- 음성 ---------- */
 function say(t,force){
-  if(!modes.voice||!t||!('speechSynthesis' in window))return;
+  if(!modes.voice||!t)return;
   if(!force&&t===lastSaid)return;
   lastSaid=t;
+  if(window.QlassesTTS){try{QlassesTTS.speak(t)}catch(e){}return}
+  if(!('speechSynthesis' in window))return;
   try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=1.1;speechSynthesis.speak(u)}catch(e){}
 }
 
@@ -453,14 +458,14 @@ async function search(q){
 function setPressed(sel,v){$(sel).setAttribute('aria-pressed',String(!!v))}
 setPressed('#mTr',modes.tr);setPressed('#mObj',modes.obj);setPressed('#mVoc',modes.voice);
 
-$('#mTr').addEventListener('click',()=>{modes.tr=!modes.tr;store.set('mTr',modes.tr);setPressed('#mTr',modes.tr);render();frozenDone=false;if(!busy)tick()});
-$('#mObj').addEventListener('click',()=>{modes.obj=!modes.obj;store.set('mObj',modes.obj);setPressed('#mObj',modes.obj);render();frozenDone=false;if(!busy)tick()});
-$('#mVoc').addEventListener('click',()=>{modes.voice=!modes.voice;store.set('voice',modes.voice);setPressed('#mVoc',modes.voice);if(modes.voice)say('음성 안내를 켰습니다',true);else try{speechSynthesis.cancel()}catch(e){}});
+$('#mTr').addEventListener('click',()=>{modes.tr=!modes.tr;store.set('mTr',modes.tr);setPressed('#mTr',modes.tr);render();frozenDone=false;if(!busy&&!tapOnly())tick()});
+$('#mObj').addEventListener('click',()=>{modes.obj=!modes.obj;store.set('mObj',modes.obj);setPressed('#mObj',modes.obj);render();frozenDone=false;if(!busy&&!tapOnly())tick()});
+$('#mVoc').addEventListener('click',()=>{modes.voice=!modes.voice;store.set('voice',modes.voice);setPressed('#mVoc',modes.voice);if(modes.voice)say('음성 안내를 켰습니다',true);else try{if(window.QlassesTTS)QlassesTTS.stop();else speechSynthesis.cancel()}catch(e){}});
 $('#mNav').addEventListener('click',()=>{startGeo();$('#navS').hidden=false;$('#iDest').focus()});
 $('#mFrz').addEventListener('click',()=>{
   frozen=!frozen;setPressed('#mFrz',frozen);
   if(frozen){video.pause();frozenDone=false;render();if(!busy)tick()}
-  else{video.play();render();schedule(300)}
+  else{video.play();render();if(tapOnly())setStatus(TAP_HINT);else schedule(300)}
 });
 $('#stage').addEventListener('click',()=>{if(started&&!busy){frozenDone=false;tick()}});
 
@@ -509,9 +514,9 @@ function openSet(){$('#iKey').value=cfg.key;$('#iModel').value=cfg.model;$('#iIn
 $('#bSet').addEventListener('click',openSet);
 $('#bSetX').addEventListener('click',()=>{$('#setS').hidden=true});
 $('#bSetOk').addEventListener('click',()=>{
-  cfg.key=$('#iKey').value.trim();cfg.model=$('#iModel').value.trim()||DEF_MODEL;useModel=cfg.model;store.set('modelSet',true);cfg.interval=+$('#iInt').value||5;
+  cfg.key=$('#iKey').value.trim();cfg.model=$('#iModel').value.trim()||DEF_MODEL;useModel=cfg.model;store.set('modelSet',true);cfg.interval=Number.isFinite(+$('#iInt').value)?+$('#iInt').value:0;
   store.set('key',cfg.key);store.set('model',cfg.model);store.set('interval',cfg.interval);
-  reqLevel=0;backoff=0;$('#setS').hidden=true;$('#err').textContent='';if(!busy)tick();
+  reqLevel=0;backoff=0;$('#setS').hidden=true;$('#err').textContent='';if(!started)return;if(tapOnly()){clearTimeout(timer);if(!busy)setStatus(TAP_HINT)}else if(!busy)tick();
 });
 
 $('#bStart').addEventListener('click',async()=>{
@@ -520,7 +525,7 @@ $('#bStart').addEventListener('click',async()=>{
   try{await startCam()}catch(e){ie.textContent='카메라를 열 수 없습니다: '+e.message+' (브라우저 사이트 설정에서 카메라 권한을 허용하세요)';return}
   started=true;$('#intro').hidden=true;keepAwake();
   try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
-  if(!cfg.key)openSet();else tick();
+  if(!cfg.key)openSet();else if(tapOnly())setStatus(TAP_HINT);else tick();
 });
 }
 </script>
