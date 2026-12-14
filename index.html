@@ -188,12 +188,17 @@ const schema={type:'OBJECT',properties:{
   objects:{type:'ARRAY',items:{type:'OBJECT',properties:{box_2d:B,name:{type:'STRING'},desc:{type:'STRING'}},required:['box_2d','name']}},
   summary:{type:'STRING'},sign:{type:'STRING'}},required:['texts','objects','summary','sign']};
 
+/* 응답이 오지 않으면 '분석 중…'에서 멈추지 않도록 시간 제한 */
+const TIMEOUT_MS=25000;
 async function ask(b64){
   const body={contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data:b64}},{text:buildPrompt()}]}],
     generationConfig:{responseMimeType:'application/json',responseSchema:schema,temperature:.2}};
   if(!noThink)body.generationConfig.thinkingConfig={thinkingBudget:0};
   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent';
-  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(body)});
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),TIMEOUT_MS);
+  let r;
+  try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(body),signal:ac.signal})}
+  finally{clearTimeout(to)}
   if(!r.ok){
     const t=await r.text();
     if(r.status===400&&!noThink&&/thinking/i.test(t)){noThink=true;return ask(b64)}
@@ -218,15 +223,19 @@ async function tick(){
   const b=grab();if(!b){schedule(800);return}
   busy=true;setStatus('분석 중…','busy');
   const t0=performance.now();
+  const tk=setInterval(()=>setStatus('분석 중… '+Math.round((performance.now()-t0)/1000)+'초','busy'),1000);
   try{
     const res=await ask(b);
+    clearInterval(tk);
     last=res;render();caption(res);
     backoff=0;$('#err').textContent='';
     setStatus('분석 '+((performance.now()-t0)/1000).toFixed(1)+'초','ok');
     if(frozen)frozenDone=true;
   }catch(e){
-    if(e.status===429){backoff=Math.min(60,(backoff||cfg.interval)*2);setStatus('요청 한도 초과 · '+backoff+'초 후 재시도','err')}
-    else if(e.status===400||e.status===401||e.status===403||e.status===404){setStatus('API 키 또는 모델명을 확인하세요','err');$('#err').textContent=e.message;busy=false;return}
+    clearInterval(tk);
+    if(e.name==='AbortError'){setStatus('응답 없음('+TIMEOUT_MS/1000+'초 초과) · 재시도','err')}
+    else if(e.status===429){backoff=Math.min(60,(backoff||cfg.interval)*2);setStatus('요청 한도 초과 · '+backoff+'초 후 재시도','err')}
+    else if(e.status===400||e.status===401||e.status===403||e.status===404){clearInterval(tk);setStatus('API 키 또는 모델명을 확인하세요','err');$('#err').textContent=e.message;busy=false;return}
     else setStatus('오류: '+String(e.message).slice(0,50),'err');
   }
   busy=false;
