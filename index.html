@@ -90,6 +90,8 @@ button{cursor:pointer}
 .note{font-size:13px;color:#9da0a7}
 .card a{color:#ff8a52}
 #err{color:#ffb4ae;font-size:13px;word-break:break-all}
+#bDiag{width:100%;margin-top:10px}
+#diag{white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.5;background:rgba(255,255,255,.08);border-radius:8px;padding:8px;margin:8px 0 0}
 </style>
 
 <div id="intro" class="sheet">
@@ -106,7 +108,7 @@ button{cursor:pointer}
   <div class="card">
     <h2>설정</h2>
     <label for="iKey">Gemini API 키</label>
-    <input id="iKey" type="password" autocomplete="off" placeholder="AIza…">
+    <input id="iKey" type="password" autocomplete="off" placeholder="AIza… 또는 AQ.…">
     <p class="note">키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>에서 무료로 발급됩니다. 이 기기의 브라우저에만 저장됩니다.</p>
     <label for="iModel">모델</label>
     <input id="iModel" type="text" autocomplete="off" spellcheck="false">
@@ -114,6 +116,8 @@ button{cursor:pointer}
     <label for="iInt">자동 분석 간격</label>
     <select id="iInt"><option value="3">3초 (빠름, 요청 많음)</option><option value="5">5초</option><option value="8">8초</option><option value="12">12초 (무료 한도 절약)</option></select>
     <div id="err"></div>
+    <button id="bDiag" class="btn" type="button">연결 테스트</button>
+    <pre id="diag" hidden></pre>
     <div class="row"><button id="bSetX" class="btn" type="button">닫기</button><button id="bSetOk" class="btn pri" type="button">저장</button></div>
   </div>
 </div>
@@ -443,6 +447,37 @@ $('#bNavX').addEventListener('click',()=>{$('#navS').hidden=true;if(!nav.dest)st
 $('#bNavEnd').addEventListener('click',()=>{endNav();$('#navS').hidden=true});
 $('#fDest').addEventListener('submit',e=>{e.preventDefault();const q=$('#iDest').value.trim();if(q)search(q)});
 
+/* 연결 테스트: ①키·모델 확인 ②글자만 요청 ③카메라 사진 요청 → 단계별 결과·시간 표시 */
+async function diagStep(label,url,opt){
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),TIMEOUT_MS),t0=performance.now();
+  const sec=()=>((performance.now()-t0)/1000).toFixed(1)+'초';
+  try{
+    const r=await fetch(url,{...opt,signal:ac.signal});const t=await r.text();
+    if(r.ok)return label+': 성공 ('+sec()+')';
+    let why='';try{const e=JSON.parse(t).error;why=(e.details||[]).map(d=>d.reason).filter(Boolean)[0]||'';why=(why?why+' · ':'')+(e.message||'')}catch(_){why=t}
+    return label+': 실패 '+r.status+' ('+sec()+')\n  '+String(why).slice(0,200);
+  }catch(e){
+    return label+': '+(e.name==='AbortError'?'응답 없음 ('+TIMEOUT_MS/1000+'초 초과)':'연결 오류 · '+e.message)+' ('+sec()+')';
+  }finally{clearTimeout(to)}
+}
+async function runDiag(){
+  const key=$('#iKey').value.trim(),model=$('#iModel').value.trim()||'gemini-flash-latest',out=$('#diag');
+  out.hidden=false;
+  if(!key){out.textContent='API 키를 먼저 입력하세요';return}
+  const base='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model);
+  const H={'Content-Type':'application/json','x-goog-api-key':key};
+  const lines=['키 형식: '+key.slice(0,4)+'… ('+key.length+'자)','모델: '+model];
+  const show=()=>{out.textContent=lines.join('\n')};
+  const step=async(label,url,opt)=>{lines.push(label+': 확인 중…');show();lines[lines.length-1]=await diagStep(label,url,opt);show()};
+  $('#bDiag').disabled=true;
+  await step('① 키·모델',base,{headers:{'x-goog-api-key':key}});
+  await step('② 글자 요청',base+':generateContent',{method:'POST',headers:H,body:JSON.stringify({contents:[{parts:[{text:'OK라고만 답해'}]}]})});
+  const b=started?grab():null;
+  if(b)await step('③ 사진 요청',base+':generateContent',{method:'POST',headers:H,body:JSON.stringify({contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data:b}},{text:'사진 속 사물 하나를 한국어로 말해'}]}]})});
+  else{lines.push('③ 사진 요청: 건너뜀 (카메라 시작 전)');show()}
+  $('#bDiag').disabled=false;
+}
+$('#bDiag').addEventListener('click',runDiag);
 function openSet(){$('#iKey').value=cfg.key;$('#iModel').value=cfg.model;$('#iInt').value=String(cfg.interval);$('#setS').hidden=false}
 $('#bSet').addEventListener('click',openSet);
 $('#bSetX').addEventListener('click',()=>{$('#setS').hidden=true});
