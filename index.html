@@ -21,10 +21,13 @@ button{cursor:pointer}
 #stage{position:fixed;inset:0;overflow:hidden}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
 #ov{position:absolute;inset:0;pointer-events:none}
-.ob{position:absolute;border:2px solid var(--acc);border-radius:10px;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
-.ot{position:absolute;left:-2px;bottom:100%;margin-bottom:4px;background:var(--acc);color:#fff;border-radius:8px;padding:3px 8px;font-size:14px;line-height:1.3;max-width:70vw;white-space:normal}
-.ot b{font-weight:700}.ot span{display:block;font-size:12.5px;opacity:.95}
-.tr{position:absolute;background:rgba(255,255,255,.94);color:#111;border-radius:6px;padding:2px 6px;font-weight:600;line-height:1.2;display:flex;align-items:center;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.ob{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.6)}
+.ob.ps{background:#2f9bff}
+.ot{position:absolute;background:rgba(10,10,12,.66);border-left:3px solid var(--acc);color:#fff;border-radius:6px;padding:2px 7px;font-size:13.5px;line-height:1.3;max-width:min(48vw,220px)}
+.ot.ps{border-left-color:#2f9bff}
+.ot b,.ot span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ot b{font-weight:700}.ot span{font-size:11.5px;opacity:.88}
+.tr{position:absolute;background:rgba(255,255,255,.9);color:#111;border-radius:6px;padding:2px 6px;font-weight:600;line-height:1.2;display:flex;align-items:center;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .fade{animation:fade 7s ease-in forwards}
 @keyframes fade{0%,40%{opacity:1}100%{opacity:.35}}
 </style>
@@ -97,7 +100,7 @@ button{cursor:pointer}
 <div id="intro" class="sheet">
   <div class="card">
     <h2>Qlasses</h2>
-    <p>카메라를 비추면 외국어는 한국어 번역으로 덮어 보여 주고, 주요 사물에는 이름과 설명을 붙입니다. 길안내를 켜면 방향 화살표가 나타납니다.</p>
+    <p>카메라를 비추면 외국어는 한국어 번역으로 덮어 보여 주고, 주요 사물과 사람에는 점과 짧은 설명을 붙입니다. 길안내를 켜면 방향 화살표가 나타납니다.</p>
     <p class="note">카메라·위치·나침반 권한이 필요합니다. 반드시 https 주소에서 열어 주세요. 분석에는 본인의 Gemini API 키가 쓰입니다.</p>
     <div id="introErr" class="note" style="color:#ffb4ae"></div>
     <div class="row"><button id="bStart" class="btn pri" type="button">시작</button></div>
@@ -106,7 +109,7 @@ button{cursor:pointer}
 
 <div id="setS" class="sheet" hidden>
   <div class="card">
-    <h2>설정 <small style="font-size:12px;opacity:.6">v0.3.1</small></h2>
+    <h2>설정 <small style="font-size:12px;opacity:.6">v0.4</small></h2>
     <label for="iKey">Gemini API 키</label>
     <input id="iKey" type="password" autocomplete="off" placeholder="AIza… 또는 AQ.…">
     <p class="note">키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>에서 무료로 발급됩니다. 이 기기의 브라우저에만 저장됩니다.</p>
@@ -200,12 +203,12 @@ function grab(){
 function buildPrompt(){
   const p=['너는 사용자가 휴대폰 카메라로 보는 장면을 실시간으로 도와주는 AI 글라스 비서다. 모든 설명은 한국어로 짧게 쓴다. 좌표 box_2d는 [ymin, xmin, ymax, xmax] 형식으로 0~1000 정규화 정수다.'];
   p.push(modes.tr
-    ?'texts: 이미지 속 한국어가 아닌 글자(간판, 메뉴, 표지판, 라벨, 안내문)를 의미 단위 블록으로 찾아라. 각 블록마다 box_2d, src=원문, ko=자연스러운 한국어 번역. 한국어만 보이면 빈 배열. 최대 12개.'
+    ?'texts: 이미지 속 한국어가 아닌 글자(간판, 메뉴, 표지판, 라벨, 안내문)를 의미 단위 블록으로 찾아라. 각 블록마다 box_2d, src=원문, ko=자연스러운 한국어 번역. 한국어만 보이면 빈 배열. 최대 8개(큰 글자 우선).'
     :'texts: 항상 빈 배열.');
   p.push(modes.obj
-    ?'objects: 눈에 띄는 주요 사물 최대 5개. box_2d, name=한국어 이름(10자 이내), desc=쓸모 있는 한 줄 설명(25자 이내: 종류·브랜드·용도·주의점). 사람은 name을 "사람"으로만 쓰고 신원·나이·성별을 추정하지 마라.'
+    ?'objects: 눈에 띄는 사물과 사람을 합쳐 최대 4개(중요하거나 가까운 것 우선). box_2d, kind="thing" 또는 "person", name=한국어 이름(10자 이내), desc=쓸모 있는 한 줄 설명(20자 이내). 사물 desc=종류·브랜드·용도·주의점. 사람은 name="사람", desc=겉모습·행동·위치(예: "검은 패딩, 휴대폰 보며 걸음", "계산대 직원"). 사람이 여럿이면 가까운 2명까지만 넣고 나머지는 summary에 인원수로. 사람의 이름·신원·나이·성별은 유명인이라도 추정하거나 말하지 마라.'
     :'objects: 항상 빈 배열.');
-  p.push('summary: 장면을 한 문장(40자 이내)으로 요약. 위험 요소(차량 접근, 계단, 뜨거운 것, 유통기한 경과 등)가 보이면 그것부터 말하라.');
+  p.push('summary: 장면을 한 문장(40자 이내)으로 요약(사람이 있으면 인원수 포함). 위험 요소(차량 접근, 계단, 뜨거운 것, 유통기한 경과 등)가 보이면 그것부터 말하라.');
   p.push(nav.dest
     ?`sign: 사용자의 목적지는 "${nav.dest.name.replace(/"/g,'')}"이다. 이미지 속 표지판·출구 번호·안내판 중 목적지 방향과 관련된 것이 있으면 한 문장으로 안내(예: "3번 출구 표지판은 오른쪽"). 없으면 빈 문자열.`
     :'sign: 항상 빈 문자열.');
@@ -214,7 +217,7 @@ function buildPrompt(){
 const B={type:'ARRAY',items:{type:'INTEGER'}};
 const schema={type:'OBJECT',properties:{
   texts:{type:'ARRAY',items:{type:'OBJECT',properties:{box_2d:B,src:{type:'STRING'},ko:{type:'STRING'}},required:['box_2d','ko']}},
-  objects:{type:'ARRAY',items:{type:'OBJECT',properties:{box_2d:B,name:{type:'STRING'},desc:{type:'STRING'}},required:['box_2d','name']}},
+  objects:{type:'ARRAY',items:{type:'OBJECT',properties:{box_2d:B,kind:{type:'STRING'},name:{type:'STRING'},desc:{type:'STRING'}},required:['box_2d','name']}},
   summary:{type:'STRING'},sign:{type:'STRING'}},required:['texts','objects','summary','sign']};
 
 /* 응답이 오지 않으면 '분석 중…'에서 멈추지 않도록 시간 제한 */
@@ -226,7 +229,7 @@ function buildBody(b64,level,prompt){
   const gen={responseMimeType:'application/json',temperature:.2};
   if(level<2)gen.responseSchema=schema;
   if(level<1)gen.thinkingConfig={thinkingBudget:0};
-  const text=level<2?prompt:prompt+'\n출력은 다음 형식의 JSON 객체 하나만: {"texts":[{"box_2d":[0,0,0,0],"src":"","ko":""}],"objects":[{"box_2d":[0,0,0,0],"name":"","desc":""}],"summary":"","sign":""}';
+  const text=level<2?prompt:prompt+'\n출력은 다음 형식의 JSON 객체 하나만: {"texts":[{"box_2d":[0,0,0,0],"src":"","ko":""}],"objects":[{"box_2d":[0,0,0,0],"kind":"thing","name":"","desc":""}],"summary":"","sign":""}';
   return {contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data:b64}},{text}]}],generationConfig:gen};
 }
 function parseJson(txt){
@@ -300,13 +303,16 @@ function place(b,r){
   if(x1<=x0||y1<=y0)return null;
   return{l:r.x+x0*r.w,t:r.y+y0*r.h,w:(x1-x0)*r.w,h:(y1-y0)*r.h};
 }
+const MAX_OBJ=4;
 function render(){
   if(!last){ov.innerHTML='';return}
   const r={x:0,y:0,w:ov.clientWidth,h:ov.clientHeight},fc=frozen?'':' fade';
-  const objs=(modes.obj?last.objects||[]:[]).map(o=>{
+  /* 상자 대신 사물 중심에 점 + 작은 이름표 — 사각형이 화면을 가린다는 실기기 의견('26.12.16.) */
+  const objs=(modes.obj?last.objects||[]:[]).slice(0,MAX_OBJ).map(o=>{
     const p=place(o.box_2d,r);if(!p)return'';
-    const tg=p.t<56?'top:2px;bottom:auto;left:2px;margin:0':'';
-    return `<div class="ob${fc}" style="left:${p.l}px;top:${p.t}px;width:${p.w}px;height:${p.h}px"><div class="ot" style="${tg}"><b>${esc(o.name)}</b>${o.desc?`<span>${esc(o.desc)}</span>`:''}</div></div>`;
+    const ps=o.kind==='person'||o.name==='사람'?' ps':'';
+    const cx=p.l+p.w/2,cy=p.t+p.h/2,right=cx>r.w*.6;
+    return `<div class="ob${ps}${fc}" style="left:${cx}px;top:${cy}px"></div><div class="ot${ps}${fc}" data-x="${cx}" data-y="${cy}" data-r="${right?1:0}"><b>${esc(o.name)}</b>${o.desc?`<span>${esc(o.desc)}</span>`:''}</div>`;
   }).join('');
   const trs=(modes.tr?last.texts||[]:[]).map(t=>{
     const p=place(t.box_2d,r);if(!p||!t.ko)return'';
@@ -314,7 +320,16 @@ function render(){
     const mw=Math.max(p.w,180),l=Math.max(4,Math.min(p.l,r.w-Math.min(mw,r.w-8)-4));
     return `<div class="tr${fc}" style="left:${l}px;top:${p.t}px;min-width:${Math.min(p.w,r.w-8)}px;min-height:${p.h}px;max-width:${Math.min(mw,r.w-8)}px;font-size:${fs}px">${esc(t.ko)}</div>`;
   }).join('');
-  ov.innerHTML=objs+trs;
+  ov.innerHTML=trs+objs;
+  /* 이름표 배치: 점 옆에 두고, 앞 이름표와 겹치면 아래로 밀기 */
+  const placed=[];
+  [...ov.querySelectorAll('.ot')].sort((a,b)=>a.dataset.y-b.dataset.y).forEach(e=>{
+    const w=e.offsetWidth,h=e.offsetHeight,x=+e.dataset.x,y=+e.dataset.y;
+    const l=Math.max(4,Math.min(e.dataset.r==='1'?x-w-10:x+10,r.w-w-4));
+    let t=Math.max(4,Math.min(y-h/2,r.h-h-4));
+    for(const q of placed)if(l<q.l+q.w&&q.l<l+w&&t<q.t+q.h+4&&q.t<t+h+4)t=q.t+q.h+4;
+    e.style.left=l+'px';e.style.top=t+'px';placed.push({l,t,w,h});
+  });
 }
 addEventListener('resize',render);
 
@@ -345,34 +360,60 @@ const fmt=m=>m>=1000?(m/1000).toFixed(1)+'km':Math.round(m)+'m';
 function startGeo(){
   if(nav.watch!==null||!('geolocation' in navigator))return;
   nav.watch=navigator.geolocation.watchPosition(p=>{
-    nav.pos={lat:p.coords.latitude,lon:p.coords.longitude};nav.acc=p.coords.accuracy;
+    nav.pos={lat:p.coords.latitude,lon:p.coords.longitude};nav.acc=p.coords.accuracy;sendPos();
+    const c=p.coords;
+    if(now()-hNative>3000&&now()-hWeb>3000&&c.heading!=null&&!isNaN(c.heading)&&c.speed>.8)setHeading(c.heading,'gps');
     if(nav.dest&&!nav.route&&Date.now()-nav.lastRoute>15000)getRoute();
     updNav();
   },e=>{$('#nTxt').textContent='위치 권한이 필요합니다';$('#nSub').textContent=e.message},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
 }
 function stopGeo(){if(nav.watch!==null){navigator.geolocation.clearWatch(nav.watch);nav.watch=null}}
 
-function onOri(e){
-  if(e.alpha==null||e.beta==null||e.gamma==null)return;
-  const d=Math.PI/180,a=e.alpha*d,b=e.beta*d,g=e.gamma*d;
-  const cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
-  /* 후면 카메라가 향하는 방향 = 기기 -Z축 */
-  const east=-(cG*sA*sB+cA*sG),north=-(sA*sG-cA*cG*sB);
-  if(Math.hypot(east,north)<.25)return;
-  const h=(Math.atan2(east,north)*180/Math.PI+360)%360;
-  if(nav.heading==null){nav.heading=h;updNav()}
+/* ---------- 방위(내가 향한 방향, 진북 기준) ----------
+   우선순위: ①앱 네이티브 센서(QlassesCompass, 회전벡터+자기편각 보정) ②브라우저 deviceorientationabsolute
+   ③걷는 중 GPS 진행 방향. 실기기에서 화살표가 엉뚱한 방향을 가리킨다는 보고('26.12.16.) 대응 */
+const now=()=>Date.now();
+let hNative=0,hWeb=0,nativeCompass=false;
+/* 자기편각(자북→진북, 동쪽 +): 한국 근사값(제주 -7.6° ~ 서울 -9°). 앱은 네이티브(GeomagneticField)에서 보정 */
+function declination(){const p=nav.pos;if(!p||p.lat<33||p.lat>39||p.lon<124||p.lon>132)return 0;return -(7.6+(p.lat-33.5)*.35)}
+function setHeading(h,src){
+  h=(h+360)%360;
+  if(nav.heading==null||nav.hsrc!==src){nav.heading=h;nav.hsrc=src;updNav()}
   else{const df=((h-nav.heading+540)%360)-180;nav.heading=(nav.heading+df*.25+360)%360}
   arrow();
 }
+/* 앱(MainActivity)이 약 15회/초 호출: h=진북 기준 방위, acc=자기 센서 정확도(0~3, 1 이하면 보정 필요) */
+window.__qlassesHeading=(h,acc)=>{hNative=now();nav.hacc=acc;setHeading(+h,'app')};
+function onOri(e){
+  if(now()-hNative<2000)return;
+  if(e.alpha==null||e.beta==null||e.gamma==null)return;
+  const d=Math.PI/180,a=e.alpha*d,b=e.beta*d,g=e.gamma*d;
+  const cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
+  /* 후면 카메라(-Z축) + 폰 윗변(+Y축)의 수평 성분 합: 세워 들든 눕혀 들든 '앞쪽'이 같은 방향 → 기울기에 강함 */
+  const east=-(cG*sA*sB+cA*sG)-sA*cB,north=-(sA*sG-cA*cG*sB)+cA*cB;
+  if(Math.hypot(east,north)<.25)return;
+  hWeb=now();nav.hacc=null;
+  setHeading(Math.atan2(east,north)*180/Math.PI+declination(),'web');
+}
 if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',onOri);
 else addEventListener('deviceorientation',e=>{if(e.absolute)onOri(e)});
+function compassOn(){if(window.QlassesCompass){try{nativeCompass=!!QlassesCompass.start()}catch(e){nativeCompass=false}}}
+function compassOff(){if(window.QlassesCompass){try{QlassesCompass.stop()}catch(e){}}}
+let declSent=null;
+function sendPos(){
+  if(!window.QlassesCompass||!nav.pos)return;
+  if(declSent&&dist(declSent,nav.pos)<5000)return;
+  declSent=nav.pos;try{QlassesCompass.setPos(nav.pos.lat,nav.pos.lon)}catch(e){}
+}
+const CARD=['북','북동','동','남동','남','남서','서','북서'];
+const card=d=>CARD[Math.round(((d%360)+360)%360/45)%8];
 
 let tgt=null;
 function arrow(){
   if(!tgt||!nav.pos)return;
   const br=bearing(nav.pos,tgt);
   const rot=nav.heading==null?br:br-nav.heading;
-  $('#arw').style.transform=`rotate(${rot}deg)`;
+  const a=$('#arw');a.style.transform=`rotate(${Math.round(rot*10)/10}deg)`;a.style.opacity=nav.heading==null?.3:1;
 }
 
 function nearestIdx(){
@@ -406,7 +447,10 @@ function updNav(){
     return;
   }
   const accTxt=nav.acc?` · GPS ±${Math.round(nav.acc)}m`:'';
-  const compTxt=nav.heading==null?' · 나침반 없음(화살표는 북쪽 기준)':'';
+  let compTxt='';
+  if(nav.heading==null)compTxt=' · 나침반 없음: 목적지는 '+card(bearing(nav.pos,nav.dest))+'쪽';
+  else if(nav.hsrc==='app'&&nav.hacc!=null&&nav.hacc<=1)compTxt=' · 나침반 보정 필요: 폰을 8자로 흔들기';
+  else if(nav.hsrc==='gps')compTxt=' · 걷는 방향 기준';
   if(nav.route&&nav.route.length>1){
     const[i,off]=nearestIdx();
     if(off>40&&(nav.acc||99)<35&&Date.now()-nav.lastRoute>15000){getRoute();}
@@ -448,14 +492,14 @@ function setDest(d){
   nav.dest=d;nav.route=null;nav.steps=[];nav.spoken=-1;nav.lastRoute=0;
   $('#nhud').hidden=false;$('#bNavEnd').hidden=false;
   setPressed('#mNav',true);$('#navS').hidden=true;
-  startGeo();if(nav.pos)getRoute();updNav();
+  startGeo();compassOn();if(nav.pos)getRoute();updNav();
   say(d.name+'까지 안내를 시작합니다',true);
   if(!busy)tick();
 }
 function endNav(){
   nav.dest=null;nav.route=null;nav.steps=[];tgt=null;
   $('#nhud').hidden=true;$('#bNavEnd').hidden=true;$('#sign').hidden=true;
-  setPressed('#mNav',false);stopGeo();
+  setPressed('#mNav',false);stopGeo();compassOff();
 }
 
 async function search(q){
