@@ -109,7 +109,7 @@ button{cursor:pointer}
 
 <div id="setS" class="sheet" hidden>
   <div class="card">
-    <h2>설정 <small style="font-size:12px;opacity:.6">v0.4</small></h2>
+    <h2>설정 <small style="font-size:12px;opacity:.6">v0.4.1</small></h2>
     <label for="iKey">Gemini API 키</label>
     <input id="iKey" type="password" autocomplete="off" placeholder="AIza… 또는 AQ.…">
     <p class="note">키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>에서 무료로 발급됩니다. 이 기기의 브라우저에만 저장됩니다.</p>
@@ -206,7 +206,7 @@ function buildPrompt(){
     ?'texts: 이미지 속 한국어가 아닌 글자(간판, 메뉴, 표지판, 라벨, 안내문)를 의미 단위 블록으로 찾아라. 각 블록마다 box_2d, src=원문, ko=자연스러운 한국어 번역. 한국어만 보이면 빈 배열. 최대 8개(큰 글자 우선).'
     :'texts: 항상 빈 배열.');
   p.push(modes.obj
-    ?'objects: 눈에 띄는 사물과 사람을 합쳐 최대 4개(중요하거나 가까운 것 우선). box_2d, kind="thing" 또는 "person", name=한국어 이름(10자 이내), desc=쓸모 있는 한 줄 설명(20자 이내). 사물 desc=종류·브랜드·용도·주의점. 사람은 name="사람", desc=겉모습·행동·위치(예: "검은 패딩, 휴대폰 보며 걸음", "계산대 직원"). 사람이 여럿이면 가까운 2명까지만 넣고 나머지는 summary에 인원수로. 사람의 이름·신원·나이·성별은 유명인이라도 추정하거나 말하지 마라.'
+    ?'objects: 눈에 띄는 사물과 사람을 합쳐 최대 4개(중요하거나 가까운 것 우선). box_2d, kind="thing" 또는 "person", name=한국어 이름(10자 이내), desc=쓸모 있는 한 줄 설명(20자 이내). 사물 desc=종류·브랜드·용도·주의점. 사람은 name="사람", desc=겉모습·행동·위치(예: "검은 패딩, 휴대폰 보며 걸음", "계산대 직원"). 단, 이미지 속 글자(방송 자막·포스터·명찰·유니폼 이름 등)로 그 사람의 이름이 확인되면 name=그 이름, desc=근거와 설명(예: "방송 자막 기준, 가수"). 글자 근거 없이 얼굴·외모만으로 누구인지 추정하지 마라. 나이·성별도 추정하지 마라. 사람이 여럿이면 가까운 2명까지만 넣고 나머지는 summary에 인원수로.'
     :'objects: 항상 빈 배열.');
   p.push('summary: 장면을 한 문장(40자 이내)으로 요약(사람이 있으면 인원수 포함). 위험 요소(차량 접근, 계단, 뜨거운 것, 유통기한 경과 등)가 보이면 그것부터 말하라.');
   p.push(nav.dest
