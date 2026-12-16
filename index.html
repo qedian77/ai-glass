@@ -45,7 +45,7 @@ button{cursor:pointer}
 </style>
 <div id="top">
   <div id="st" class="pill">대기 중</div>
-  <button id="bSet" class="ib" type="button">설정</button>
+  <div style="display:flex;gap:8px"><button id="bLens" class="ib" type="button" aria-label="지금 화면을 Google 렌즈로 검색">렌즈</button><button id="bSet" class="ib" type="button">설정</button></div>
 </div>
 
 <style>
@@ -63,12 +63,14 @@ button{cursor:pointer}
 #cap{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 #cap div{background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:8px 14px;font-size:17px;max-width:640px;text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 #cap #sign{border-color:var(--acc);font-weight:700}
+#cap #web{border-color:#2f9bff;font-size:15px;pointer-events:auto}
+#web a{color:#8cc8ff;margin-left:6px}
 #bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px 10px calc(env(safe-area-inset-bottom) + 14px)}
 .ch{min-height:46px;border-radius:999px;padding:0 16px;background:var(--glass);border:1px solid var(--line);font-size:15px;font-weight:600;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .ch[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 .ch:focus-visible,.ib:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </style>
-<div id="cap"><div id="sign" hidden></div><div id="sum" hidden></div></div>
+<div id="cap"><div id="sign" hidden></div><div id="web" hidden></div><div id="sum" hidden></div></div>
 <div id="bar">
   <button class="ch" id="mTr" type="button" aria-pressed="true">번역</button>
   <button class="ch" id="mObj" type="button" aria-pressed="true">사물</button>
@@ -100,7 +102,7 @@ button{cursor:pointer}
 <div id="intro" class="sheet">
   <div class="card">
     <h2>Qlasses</h2>
-    <p>카메라를 비추면 외국어는 한국어 번역으로 덮어 보여 주고, 주요 사물과 사람에는 점과 짧은 설명을 붙입니다. 길안내를 켜면 방향 화살표가 나타납니다.</p>
+    <p>카메라를 비추면 외국어는 한국어 번역으로 덮어 보여 주고, 주요 사물과 사람에는 점과 짧은 설명을 붙입니다. 위쪽 <b>렌즈</b> 버튼은 지금 화면을 Google 렌즈로 보내 검색합니다(공개된 사진의 출처·인물 찾기 등). 길안내를 켜면 방향 화살표가 나타납니다.</p>
     <p class="note">카메라·위치·나침반 권한이 필요합니다. 반드시 https 주소에서 열어 주세요. 분석에는 본인의 Gemini API 키가 쓰입니다.</p>
     <div id="introErr" class="note" style="color:#ffb4ae"></div>
     <div class="row"><button id="bStart" class="btn pri" type="button">시작</button></div>
@@ -109,10 +111,13 @@ button{cursor:pointer}
 
 <div id="setS" class="sheet" hidden>
   <div class="card">
-    <h2>설정 <small style="font-size:12px;opacity:.6">v0.4.1</small></h2>
+    <h2>설정 <small style="font-size:12px;opacity:.6">v0.6</small></h2>
     <label for="iKey">Gemini API 키</label>
     <input id="iKey" type="password" autocomplete="off" placeholder="AIza… 또는 AQ.…">
     <p class="note">키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>에서 무료로 발급됩니다. 이 기기의 브라우저에만 저장됩니다.</p>
+    <label for="iVKey">Google Vision API 키 (선택 · 웹 검색)</label>
+    <input id="iVKey" type="password" autocomplete="off" placeholder="비워 두면 웹 검색 안 함">
+    <p class="note">넣으면 <b>사물</b> 모드에서 분석할 때 같은 사진이 실린 웹페이지를 함께 찾아 이름·출처를 보여 줍니다(Google Cloud Vision 웹 감지, 렌즈와 같은 방식). Google Cloud 콘솔에서 결제 계정 연결 → Cloud Vision API 사용 설정 → API 키 발급. 화면 사진이 Google로 전송됩니다.</p>
     <label for="iModel">모델</label>
     <input id="iModel" type="text" autocomplete="off" spellcheck="false">
     <p class="note">기본값 gemini-flash-lite-latest(빠름). 서버가 붐비거나 응답이 늦으면 다른 모델로 자동 전환합니다.</p>
@@ -149,7 +154,7 @@ const store={
 const DEF_MODEL='gemini-flash-lite-latest';
 /* 붐빔(5xx)·응답 없음 때 번갈아 쓸 모델 */
 const ALT_MODELS=['gemini-flash-lite-latest','gemini-flash-latest'];
-const cfg={key:store.get('key',''),model:store.get('model',DEF_MODEL),interval:store.get('interval',0)};
+const cfg={key:store.get('key',''),vkey:store.get('vkey',''),model:store.get('model',DEF_MODEL),interval:store.get('interval',0)};
 /* v0.1 기본값(gemini-flash-latest)이 저장돼 있으면 새 기본값으로 변환 — 실기기에서 사진 응답 25초 초과('26.12.14.) */
 if(cfg.model==='gemini-flash-latest'&&!store.get('modelSet',false)){cfg.model=DEF_MODEL;store.set('model',DEF_MODEL)}
 let useModel=cfg.model;
@@ -189,11 +194,11 @@ window.__qlassesPause=()=>{if(started)onLeave()};
 window.__qlassesResume=()=>{if(started)onBack()};
 
 /* 화면에 실제로 보이는 영역만 잘라서 보냄 → 좌표가 화면과 1:1 대응 */
-function grab(){
+function grab(max=768){
   const vw=video.videoWidth,vh=video.videoHeight;if(!vw)return null;
   const r=vrect(),s=r.w/vw,W=ov.clientWidth,H=ov.clientHeight;
   const sx=Math.max(0,-r.x/s),sy=Math.max(0,-r.y/s),sw=Math.min(vw,W/s),sh=Math.min(vh,H/s);
-  const sc=Math.min(1,768/Math.max(sw,sh));
+  const sc=Math.min(1,max/Math.max(sw,sh));
   const c=document.createElement('canvas');c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);
   c.getContext('2d').drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height);
   return c.toDataURL('image/jpeg',.72).split(',')[1];
@@ -253,6 +258,48 @@ async function ask(b64){
   return parseJson(txt);
 }
 
+/* ---------- 웹 검색(Google Cloud Vision 웹 감지) ----------
+   렌즈는 결과를 가져올 공식 API가 없음 → 같은 기능의 공식 API(WEB_DETECTION)로 이름·출처를 받아 자막에 표시
+   ('26.12.16. 사용자 요청: 사물 모드에서 기존 분석 + 렌즈 결과 합치기). Vision 키 있을 때만 동작 */
+let webSeq=0;
+async function webDetect(b64,key){
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),TIMEOUT_MS);
+  try{
+    const r=await fetch('https://vision.googleapis.com/v1/images:annotate',{method:'POST',signal:ac.signal,
+      headers:{'Content-Type':'application/json','x-goog-api-key':key||cfg.vkey},
+      body:JSON.stringify({requests:[{image:{content:b64},features:[{type:'WEB_DETECTION',maxResults:5}],imageContext:{languageHints:['ko']}}]})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){const e=new Error(j.error?.message||'HTTP '+r.status);e.status=r.status;throw e}
+    const x=j.responses?.[0]||{};if(x.error)throw new Error(x.error.message||'오류');
+    return x.webDetection||{};
+  }finally{clearTimeout(to)}
+}
+const strip=s=>String(s||'').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').trim();
+function webInfo(w){
+  const guess=(w.bestGuessLabels||[]).map(l=>l.label).filter(Boolean);
+  const ents=(w.webEntities||[]).filter(e=>e.description&&(e.score||0)>=.5).map(e=>e.description);
+  const seen=new Set(),names=[];
+  for(const n of [...guess,...ents]){const k=n.trim().toLowerCase();if(k&&!seen.has(k)){seen.add(k);names.push(n.trim())}}
+  const pg=(w.pagesWithMatchingImages||[]).find(p=>/^https?:\/\//i.test(p.url||''));
+  let page=null;if(pg){let h='';try{h=new URL(pg.url).hostname}catch(e){}page={url:pg.url,title:strip(pg.pageTitle)||h}}
+  return{names:names.slice(0,3),page};
+}
+function showWeb(html){const el=$('#web');el.innerHTML=html;el.hidden=!html||!modes.obj}
+function runWeb(){
+  if(!modes.obj||!cfg.vkey)return;
+  const b=grab(1024);if(!b)return;
+  const seq=++webSeq;showWeb('<b>웹 검색</b> 찾는 중…');
+  webDetect(b).then(w=>{
+    if(seq!==webSeq)return;
+    const{names,page}=webInfo(w);
+    if(!names.length&&!page){showWeb('<b>웹 검색</b> 일치하는 결과 없음');return}
+    showWeb('<b>웹 검색</b> '+esc(names.join(' · '))+(page?`<a href="${esc(page.url)}" target="_blank" rel="noopener">출처: ${esc(page.title.slice(0,28))}</a>`:''));
+  },e=>{
+    if(seq!==webSeq)return;
+    showWeb('<b>웹 검색 오류</b> '+(e.name==='AbortError'?'응답 없음':e.status===403||e.status===400?'Vision 키·결제 설정 확인 ('+e.status+')':esc(String(e.message).slice(0,40))));
+  });
+}
+
 function wanted(){return modes.tr||modes.obj||!!nav.dest}
 /* 분석 간격 0 = 탭할 때만 분석(자동 반복 없음) */
 const tapOnly=()=>cfg.interval===0;
@@ -268,6 +315,7 @@ async function tick(){
   if(frozen&&frozenDone)return;
   const b=grab();if(!b){schedule(800);return}
   busy=true;setStatus('분석 중…','busy');
+  runWeb();
   const t0=performance.now();
   const tk=setInterval(()=>setStatus('분석 중… '+Math.round((performance.now()-t0)/1000)+'초','busy'),1000);
   try{
@@ -522,7 +570,7 @@ function setPressed(sel,v){$(sel).setAttribute('aria-pressed',String(!!v))}
 setPressed('#mTr',modes.tr);setPressed('#mObj',modes.obj);setPressed('#mVoc',modes.voice);
 
 $('#mTr').addEventListener('click',()=>{modes.tr=!modes.tr;store.set('mTr',modes.tr);setPressed('#mTr',modes.tr);render();frozenDone=false;if(!busy&&!tapOnly())tick()});
-$('#mObj').addEventListener('click',()=>{modes.obj=!modes.obj;store.set('mObj',modes.obj);setPressed('#mObj',modes.obj);render();frozenDone=false;if(!busy&&!tapOnly())tick()});
+$('#mObj').addEventListener('click',()=>{modes.obj=!modes.obj;store.set('mObj',modes.obj);setPressed('#mObj',modes.obj);render();if(!modes.obj){webSeq++;showWeb('')}frozenDone=false;if(!busy&&!tapOnly())tick()});
 $('#mVoc').addEventListener('click',()=>{modes.voice=!modes.voice;store.set('voice',modes.voice);setPressed('#mVoc',modes.voice);if(modes.voice)say('음성 안내를 켰습니다',true);else try{if(window.QlassesTTS)QlassesTTS.stop();else speechSynthesis.cancel()}catch(e){}});
 $('#mNav').addEventListener('click',()=>{startGeo();$('#navS').hidden=false;$('#iDest').focus()});
 $('#mFrz').addEventListener('click',()=>{
@@ -535,6 +583,29 @@ $('#stage').addEventListener('click',async()=>{if(!started||busy)return;if(!froz
 $('#bNavX').addEventListener('click',()=>{$('#navS').hidden=true;if(!nav.dest)stopGeo()});
 $('#bNavEnd').addEventListener('click',()=>{endNav();$('#navS').hidden=true});
 $('#fDest').addEventListener('submit',e=>{e.preventDefault();const q=$('#iDest').value.trim();if(q)search(q)});
+
+/* 렌즈로 찾기: 지금 화면(고화질)을 Google 렌즈로 보냄 — Gemini는 얼굴로 사람을 식별하지 않으므로
+   공개된 사진의 인물·출처 찾기는 렌즈(같은 사진이 실린 웹페이지 검색)에 맡김('26.12.16. 사용자 요청)
+   앱: 네이티브 QlassesLens.open(base64) → Google 앱 렌즈 / 웹: 공유 시트(Web Share)에서 Google 선택 */
+async function lens(){
+  if(!started){setStatus('먼저 시작을 누르세요','err');return}
+  const b=grab(1600);if(!b){setStatus('카메라 화면이 아직 없습니다','err');return}
+  if(window.QlassesLens){
+    let ok=false;try{ok=QlassesLens.open(b)}catch(e){}
+    setStatus(ok?'Google 렌즈 여는 중…':'렌즈를 열 수 없습니다',ok?'ok':'err');return;
+  }
+  const bin=atob(b),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+  const file=new File([u8],'qlasses.jpg',{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    setStatus('공유 목록에서 Google(렌즈) 선택','ok');
+    try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')setStatus('공유 실패: '+e.message,'err')}
+  }else{
+    const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='qlasses.jpg';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+    setStatus('사진 저장됨 · 갤러리에서 Google 렌즈로 검색하세요','ok');
+  }
+}
+$('#bLens').addEventListener('click',lens);
 
 /* 연결 테스트: ①키·모델 확인 ②글자만 요청 ③카메라 사진 요청 → 단계별 결과·시간 표시 */
 async function diagStep(label,url,opt){
@@ -568,16 +639,24 @@ async function runDiag(){
       await step('④ 분석 요청(옵션 '+['전체','thinking 제외','스키마 제외'][lv]+')',base+':generateContent',{method:'POST',headers:H,body:JSON.stringify(buildBody(b,lv,buildPrompt()))});
       if(/: 성공/.test(lines[lines.length-1]))break;
     }
+    const vk=$('#iVKey').value.trim();
+    if(vk){
+      lines.push('⑤ 웹 검색(Vision): 확인 중…');show();const t0=performance.now();
+      try{const w=await webDetect(grab(1024),vk);const{names}=webInfo(w);lines[lines.length-1]='⑤ 웹 검색(Vision): 성공 ('+((performance.now()-t0)/1000).toFixed(1)+'초) '+(names.join(' · ')||'결과 없음')}
+      catch(e){lines[lines.length-1]='⑤ 웹 검색(Vision): 실패 '+(e.status||'')+'\n  '+String(e.message).slice(0,200)}
+      show();
+    }
   }
   else{lines.push('③ 사진 요청: 건너뜀 (카메라 시작 전)');show()}
   $('#bDiag').disabled=false;
 }
 $('#bDiag').addEventListener('click',runDiag);
-function openSet(){$('#iKey').value=cfg.key;$('#iModel').value=cfg.model;$('#iInt').value=String(cfg.interval);$('#setS').hidden=false}
+function openSet(){$('#iKey').value=cfg.key;$('#iVKey').value=cfg.vkey;$('#iModel').value=cfg.model;$('#iInt').value=String(cfg.interval);$('#setS').hidden=false}
 $('#bSet').addEventListener('click',openSet);
 $('#bSetX').addEventListener('click',()=>{$('#setS').hidden=true});
 $('#bSetOk').addEventListener('click',()=>{
   cfg.key=$('#iKey').value.trim();cfg.model=$('#iModel').value.trim()||DEF_MODEL;useModel=cfg.model;store.set('modelSet',true);cfg.interval=Number.isFinite(+$('#iInt').value)?+$('#iInt').value:0;
+  cfg.vkey=$('#iVKey').value.trim();store.set('vkey',cfg.vkey);if(!cfg.vkey)showWeb('');
   store.set('key',cfg.key);store.set('model',cfg.model);store.set('interval',cfg.interval);
   reqLevel=0;backoff=0;$('#setS').hidden=true;$('#err').textContent='';if(!started)return;if(tapOnly()){clearTimeout(timer);if(!busy)setStatus(TAP_HINT)}else if(!busy)tick();
 });
